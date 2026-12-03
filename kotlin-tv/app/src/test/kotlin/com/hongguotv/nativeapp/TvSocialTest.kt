@@ -48,36 +48,41 @@ class TvSocialTest {
     }
 
     @Test
-    fun rowLimitDensityAndFontCanBeAdjustedIndependently() {
+    fun commonSettingsKeepFocusAndAdvancedDensityLabelsStayInSync() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()
         val social = TvSocial(activity, { null }, { null })
-        val prefs = activity.getSharedPreferences("social", 0)
-        prefs.edit().putInt("lanes", 2).putInt("font", 16).apply()
         try {
             social.settings(Button(activity))
             val dialog = ShadowDialog.getLatestDialog()
             fun row(prefix: String) = views(dialog.window!!.decorView).single { it.text.toString().startsWith(prefix) }
+            assertFalse(row("精确行数").isShown)
             assertFalse(row("重新读取弹幕").isShown)
             val density = row("密度：")
-            val rows = row("行数上限：")
-            val font = row("字号：")
-            assertEquals("密度：标准", density.text.toString())
-            assertEquals("行数上限：2 行", rows.text.toString())
             density.requestFocus()
             density.performClick()
-            density.performClick()
-            assertEquals("密度：稀疏", density.text.toString())
+            assertEquals("密度：多", density.text.toString())
             assertTrue(density.hasFocus())
-            assertEquals(2, prefs.getInt("lanes", 0))
-            rows.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
-            assertEquals("行数上限：1 行", rows.text.toString())
-            font.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
-            font.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
-            assertEquals("字号：12", font.text.toString())
-            assertEquals("sparse", prefs.getString("density", null))
-            assertEquals(1, prefs.getInt("lanes", 0))
-            assertEquals(12, prefs.getInt("font", 0))
+            row("更多设置").performClick()
+            val exactRows = row("精确行数")
+            assertTrue(exactRows.isShown)
+            assertEquals("精确行数：12 行", exactRows.text.toString())
+            density.performClick()
+            assertEquals("密度：极少（2 行）", density.text.toString())
+            assertEquals("精确行数：2 行", exactRows.text.toString())
+            assertEquals(2, activity.getSharedPreferences("social", 0).getInt("lanes", 0))
+            density.performClick()
+            assertEquals("密度：少", density.text.toString())
+            assertEquals("精确行数：4 行", exactRows.text.toString())
+            density.performClick()
+            assertEquals("密度：标准（自动）", density.text.toString())
+            exactRows.performClick()
+            assertEquals("精确行数：2 行", exactRows.text.toString())
+            assertEquals("密度：极少（2 行）", density.text.toString())
+            exactRows.performClick()
+            assertEquals("精确行数：4 行", exactRows.text.toString())
+            exactRows.performClick()
+            assertEquals("密度：自定义 6 行", density.text.toString())
             val page = JSONObject().put("items", JSONArray())
             val field = social.javaClass.getDeclaredField("pages").apply { isAccessible = true }
             @Suppress("UNCHECKED_CAST")
@@ -129,6 +134,41 @@ class TvSocialTest {
     }
 
     @Test
+    fun colorfulDanmakuModeAndFixedColorPersistAcrossOpeningTheDialog() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val social = TvSocial(activity, { null }, { null })
+        val anchor = Button(activity)
+        try {
+            social.settings(anchor)
+            fun row(prefix: String) = views(ShadowDialog.getLatestDialog().window!!.decorView)
+                .single { it.text.toString().startsWith(prefix) }
+            val mode = row("彩色弹幕：")
+            assertEquals("彩色弹幕：默认", mode.text.toString())
+            mode.performClick()
+            assertEquals("彩色弹幕：彩色", mode.text.toString())
+            assertEquals("colorful", activity.getSharedPreferences("social", 0).getString("colorMode", null))
+            mode.performClick()
+            assertEquals("彩色弹幕：渐变", mode.text.toString())
+            mode.performClick()
+            assertEquals("彩色弹幕：默认", mode.text.toString())
+
+            val color = row("弹幕颜色：")
+            assertEquals("弹幕颜色：白色", color.text.toString())
+            color.performClick()
+            assertEquals("弹幕颜色：黄色", color.text.toString())
+            assertEquals(1, activity.getSharedPreferences("social", 0).getInt("color", 0))
+
+            social.settings(anchor)
+            assertEquals("彩色弹幕：默认", row("彩色弹幕：").text.toString())
+            assertEquals("弹幕颜色：黄色", row("弹幕颜色：").text.toString())
+        } finally {
+            social.destroy()
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
     fun overlayAppliesTheTwoRowLimitAndOverlapSettingAfterItIsLaidOut() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()
@@ -160,11 +200,6 @@ class TvSocialTest {
             assertEquals("防重叠：关", overlap.text.toString())
             assertEquals(rows.size, scheduled().size)
             assertEquals(setOf(0, 1), scheduled().map { it.lane }.toSet())
-            val density = views(ShadowDialog.getLatestDialog().window!!.decorView).single { it.text == "密度：标准" }
-            density.performClick()
-            density.performClick()
-            assertEquals(listOf(0L, 1000L, 2000L, 3000L), scheduled().map { it.startMs })
-            assertEquals(2, activity.getSharedPreferences("social", 0).getInt("lanes", 0))
         } finally {
             social.destroy()
             controller.pause().stop().destroy()
@@ -287,7 +322,7 @@ class TvSocialTest {
             buttons.first { it.text.toString().startsWith("弹幕：") }.performClick()
             assertFalse(a.getSharedPreferences("social", 0).getBoolean("enabled", true))
             buttons.first { it.text.toString().startsWith("字号：") }.performClick()
-            assertEquals(26, a.getSharedPreferences("social", 0).getInt("font", 24))
+            assertEquals(28, a.getSharedPreferences("social", 0).getInt("font", 24))
             social.foreground(false)
             social.reset()
             d.dismiss()

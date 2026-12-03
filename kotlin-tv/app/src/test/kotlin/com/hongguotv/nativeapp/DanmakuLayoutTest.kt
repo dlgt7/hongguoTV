@@ -133,4 +133,42 @@ class DanmakuLayoutTest {
         assertTrue(schedule(emptyList(), lanes = 8, travelMs = 9000).isEmpty())
         assertTrue(schedule(items("A" to 0L), lanes = 0, travelMs = 9000).isEmpty())
     }
+
+    @Test
+    fun colorModeFallsBackToNormalForUnknownPreference() {
+        assertEquals(DanmakuColorMode.NORMAL, DanmakuColorMode.fromPreference(null))
+        assertEquals(DanmakuColorMode.NORMAL, DanmakuColorMode.fromPreference("unknown"))
+        assertEquals(DanmakuColorMode.COLORFUL, DanmakuColorMode.fromPreference("colorful"))
+        assertEquals(DanmakuColorMode.GRADIENT, DanmakuColorMode.fromPreference("gradient"))
+        assertEquals("彩色", DanmakuColorMode.COLORFUL.label)
+    }
+
+    @Test
+    fun colorfulColorIsStablePerIdAndWithinPalette() {
+        val first = DanmakuPalette.colorFor("abc123")
+        assertEquals(first, DanmakuPalette.colorFor("abc123"))
+        assertTrue(first in DanmakuPalette.COLORFUL)
+        // 不同 id 应尽量分散到调色板，而不是全部同色。
+        val distinct = (0 until 40).map { DanmakuPalette.colorFor("user-$it") }.toSet()
+        assertTrue("彩色取色过于集中：$distinct", distinct.size >= 5)
+    }
+
+    @Test
+    fun mergedDanmakuKeepsTheEarliestIdForStableColor() {
+        val rows = listOf(
+            DanmakuItem("first-id", "哈哈", 1000),
+            DanmakuItem("later-id", "哈哈", 5000),
+        )
+        val scheduled = schedule(rows, lanes = 3, travelMs = 9000, merge = true)
+        assertEquals(1, scheduled.size)
+        assertEquals("first-id", scheduled.single().id)
+        assertEquals(2, scheduled.single().count)
+    }
+
+    @Test
+    fun fixedColorClampsOutOfRangePreference() {
+        assertEquals(DanmakuPalette.FIXED[0], DanmakuPalette.fixedColor(-1))
+        assertEquals(DanmakuPalette.FIXED.last(), DanmakuPalette.fixedColor(999))
+        assertEquals(5, DanmakuPalette.FIXED_LABELS.size)
+    }
 }

@@ -41,6 +41,37 @@ class ThemeUsabilityTest {
         }
     }
 
+    @Test fun savedFontScaleRestoresAndUnknownValueFallsBack() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val prefs = activity.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+        try {
+            assertEquals(AppFont.DEFAULT, AppFont.load(activity), 0f)
+            AppFont.select(activity, 1.5f)
+            assertEquals(1.5f, AppFont.load(activity), 0f)
+            assertEquals("超大 150%", AppFont.label(activity))
+            prefs.edit().putFloat("fontScale", 9f).commit()
+            assertEquals(AppFont.DEFAULT, AppFont.load(activity), 0f)
+        } finally {
+            prefs.edit().remove("fontScale").commit()
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun fontScaleWrapsSystemScale() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val prefs = activity.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+        try {
+            val systemScale = activity.resources.configuration.fontScale
+            AppFont.select(activity, 1.2f)
+            assertEquals(systemScale * 1.2f, AppFont.wrap(activity).resources.configuration.fontScale, 0.001f)
+        } finally {
+            prefs.edit().remove("fontScale").commit()
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun savedThemeRestoresAndUnknownThemeFallsBack() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()
