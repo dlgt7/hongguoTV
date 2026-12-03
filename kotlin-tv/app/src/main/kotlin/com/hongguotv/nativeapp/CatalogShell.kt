@@ -51,7 +51,7 @@ internal class CatalogShell(context: Context, private val phone: (View) -> Unit 
                 isFocusable = true
                 isClickable = true
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(if (compact) 6 else 10), dp(8), dp(if (compact) 6 else 10))
+                setPadding(dp(10), dp(if (compact) 5 else 8), dp(8), dp(if (compact) 5 else 8))
                 compoundDrawablePadding = dp(9)
                 setCompoundDrawablesWithIntrinsicBounds(TvGlyph(index, dp(18), TvStyle.muted), null, null, null)
                 isSelected = index == selectedDestination
@@ -63,7 +63,7 @@ internal class CatalogShell(context: Context, private val phone: (View) -> Unit 
                 paint()
             }
             buttons += button
-            rail.addView(button, LayoutParams(-1, dp(if (compact) 28 else 38)).apply { bottomMargin = dp(if (compact) 2 else 6) })
+            rail.addView(button, LayoutParams(-1, dp(if (compact) 32 else 40)).apply { bottomMargin = dp(3) })
         }
         addView(rail, LayoutParams(dp(112), -1))
         body.setPadding(dp(24), dp(18), dp(24), dp(16))

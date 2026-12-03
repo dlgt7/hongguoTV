@@ -524,6 +524,12 @@ class MainActivity : Activity() {
     private var playbackClock: TextClock? = null
     private var playbackNetworkSpeed: TextView? = null
     private val networkSpeed = PlaybackNetworkSpeed()
+    private var playbackHud: PlaybackHudView? = null
+    private var hudTitle = ""
+    private var hudClock = ""
+    private var hudProgress = ""
+    private var hudSpeed = ""
+    private val hudSpeedMeter = DownloadSpeedMeter()
     private var transportPlay: TextView? = null
     private var sleepButton: TextView? = null
     private var relayDialog: AlertDialog? = null
@@ -545,6 +551,7 @@ class MainActivity : Activity() {
                 if (screen == "player") {
                     if (sleepTimer.poll()) stopForSleep()
                     updateClock()
+                    updateCornerHud()
                     if (hud.visibility == View.VISIBLE || library.alwaysShowProgress) updatePlaybackText()
                     maybePrefetch()
                     maybePrepareSeason()
@@ -669,6 +676,11 @@ class MainActivity : Activity() {
             },
         )
         return view
+    }
+
+    // 应用内字号倍率在上下文创建时注入，所有 sp 文字统一生效。
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppFont.wrap(newBase))
     }
 
     // 启动入口：创建根容器，初始化账户、更新和媒体控制，再异步读取本机记录。
@@ -2495,6 +2507,7 @@ class MainActivity : Activity() {
                     route = setting("播放线路  ·  ${library.playbackRoute.label}") { showRoutePicker(route, false) }
                     toggle("常驻播放进度", library.alwaysShowProgress) { library.alwaysShowProgress = it }
                     toggle("显示网速", library.showNetworkSpeed) { library.showNetworkSpeed = it }
+                    toggle("四角信息（标题/时间/进度/网速）", library.cornerInfo) { library.cornerInfo = it }
                     toggle("自动连播", library.autoNext) { library.autoNext = it }
                     toggle("跨季自动连播（需开启自动连播）", library.seasonAutoplay) { library.seasonAutoplay = it }
                     toggle("看完整部后自动接相关剧单下一部（需开启自动连播）", library.seriesAutoplay) { library.seriesAutoplay = it }
@@ -2507,6 +2520,14 @@ class MainActivity : Activity() {
                             catalogShell = null
                             showCatalog()
                         }, selected = TvStyle.themes.indexOf(TvStyle.current))
+                    }
+                    lateinit var font: TextView
+                    font = setting("字体大小  ·  ${AppFont.label(this)}") {
+                        tvTools.choose("字体大小", AppFont.labels, font, { choice ->
+                            AppFont.select(this, AppFont.scales[choice])
+                            font.text = "字体大小  ·  ${AppFont.labels[choice]}"
+                            main.post { recreate() }
+                        }, selected = AppFont.index(this))
                     }
                     val labels = listOf("首页", "找剧", "排行榜", "收藏", "观看历史", "账户预约", "设置", "搜索", "随心看")
                     lateinit var startup: TextView
@@ -3187,6 +3208,9 @@ class MainActivity : Activity() {
                 }.also { addView(it, lp(-2, -2)) }
             }.also { status ->
                 root.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+            }
+            playbackHud = PlaybackHudView(this).also { hudView ->
+                root.addView(hudView, FrameLayout.LayoutParams(-1, -1))
             }
             hud =
                 column().apply {
@@ -4628,6 +4652,37 @@ class MainActivity : Activity() {
         addButton(controls, "返回选集") { returnToDetail(true) }
     }
 
+    private fun updateCornerHud() {
+        val view = playbackHud ?: return
+        val visible = screen == "player" && library.cornerInfo
+        view.visibility = if (visible) View.VISIBLE else View.GONE
+        if (!visible) {
+            hudSpeedMeter.reset()
+            return
+        }
+        // 四角信息已包含右上系统时间，避免与旧播放时钟重叠。
+        playbackClock?.visibility = View.GONE
+        val now = java.util.Calendar.getInstance()
+        val clock = PlaybackHudFormat.wallClock(
+            now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE))
+        val position = currentPosition()
+        val duration = player?.duration ?: 0L
+        val progress = "${PlaybackHudFormat.clock(position)} / ${PlaybackHudFormat.clock(duration)}"
+        val sample = player?.let {
+            hudSpeedMeter.sample(it.bufferedPosition, android.os.SystemClock.elapsedRealtime())
+        } ?: 0.0
+        val speed = PlaybackHudFormat.speed(sample)
+        if (hudTitle != playbackTitle.text.toString() || hudClock != clock ||
+            hudProgress != progress || hudSpeed != speed
+        ) {
+            hudTitle = playbackTitle.text.toString()
+            hudClock = clock
+            hudProgress = progress
+            hudSpeed = speed
+            view.update(hudTitle, clock, progress, speed)
+        }
+    }
+
     private fun updateClock() {
         playbackClock?.visibility = if (screen == "player" && library.clockMode != 0 &&
             (library.clockMode == 2 || hud.visibility == View.VISIBLE)) View.VISIBLE else View.GONE
@@ -4654,6 +4709,7 @@ class MainActivity : Activity() {
         hideAutoplayOverlay = false
         hud.visibility = View.VISIBLE
         updateClock()
+        updateCornerHud()
         updatePlaybackText()
         main.removeCallbacks(hideHud)
         if (player?.isPlaying == true && !playerControlsOpen() && !playerModalOpen()) main.postDelayed(hideHud, 4500)
@@ -5063,6 +5119,7 @@ class MainActivity : Activity() {
             "自动降低清晰度 ${if (library.autoQualityDowngrade) "开启" else "关闭"}",
             "播放方向 ${if (library.portraitPlayback) "竖屏" else "横屏"}",
             "显示网速 ${if (library.showNetworkSpeed) "开启" else "关闭"}",
+            "四角信息 ${if (library.cornerInfo) "开启" else "关闭"}",
         ), anchor, { choice ->
             main.post {
                 if (screen == "player" && anchor.isAttachedToWindow) when (choice) {
@@ -5085,6 +5142,7 @@ class MainActivity : Activity() {
                         updatePlaybackNetworkSpeed(android.os.SystemClock.elapsedRealtime())
                         showPlaybackSettings(anchor)
                     }
+                    13 -> { library.cornerInfo = !library.cornerInfo; updateCornerHud(); showPlaybackSettings(anchor) }
                     9 -> {
                         val format = if (playbackReady) player?.videoFormat else null
                         val decoder = if (playbackReady) playerDiagnostics?.videoDecoder else null

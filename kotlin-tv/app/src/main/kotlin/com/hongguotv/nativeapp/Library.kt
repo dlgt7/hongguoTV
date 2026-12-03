@@ -115,6 +115,14 @@ class Library(context: Context) {
             viewing = viewing.copy(clockMode = value.coerceIn(0, 2))
             put("clockMode", viewing.clockMode)
         }
+    var cornerInfo: Boolean
+        get() = viewing.cornerInfo
+        set(value) {
+            if (value != cornerInfo) {
+                viewing = viewing.copy(cornerInfo = value)
+                put("cornerInfo", value)
+            }
+        }
     fun initialTab() = viewing.initialTab()
 
     private val homes = mutableMapOf<ContentType, CatalogPage>()
